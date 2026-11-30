@@ -1,10 +1,10 @@
-# Packages this setup needs — Fedora (44, x86_64), minimal install (no GNOME).
+# Packages this setup needs — Fedora 45 (x86_64), minimal install (no GNOME).
 # Install:  grep -v '^#' packages.fedora.txt | xargs sudo dnf install -y
 #
-# Names verified against Fedora 44's package metadata (mdapi.fedoraproject.org)
-# on 2026-11-30 — every uncommented line below exists there. Fedora 45 keeps the
-# same names. Debian/Arch differences are called out; RPM Fusion / COPR / source
-# items are in the block at the bottom, like the Debian list does.
+# Names verified against Fedora 45's package metadata (mdapi.fedoraproject.org)
+# on 2026-11-30 — every uncommented line below exists there (all 66 also exist in
+# 44). Debian/Arch differences are called out; RPM Fusion / COPR / source items
+# are in the block at the bottom, like the Debian list does.
 
 i3
 i3status

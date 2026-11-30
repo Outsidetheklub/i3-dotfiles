@@ -454,7 +454,7 @@ agent has to be started by `startup.sh` (it is, guarded, when the virtio port ex
 
 ## Fedora (dnf) machines
 
-Written against **Fedora 44** (minimal install, no GNOME) and checked against its
+Written against **Fedora 45** (minimal install, no GNOME) and checked against its
 package metadata on 2026-11-30. Only the package list and the driver route differ
 from the Arch/Debian sections: `packages.fedora.txt` instead of
 `packages.debian.txt`, and NVIDIA comes from RPM Fusion as an akmod. `install.sh`
@@ -527,7 +527,7 @@ GTK bookmarks and cursor theme are identical on all three distros.
 
 - `akmod-nvidia`, `ffmpeg`, `steam` → RPM Fusion (step 2).
 - `starship` → upstream installer or `cargo install starship`; it is **not** in
-  f44 or f45 (checked 2026-11-30).
+  Fedora 44 or 45 (checked 2026-11-30).
 - `papirus-folders` → upstream script into `~/.local/bin` (white folders), as on Debian.
 - `spotify-player` → `cargo install spotify-player`; the `src/spotify-player`
   patch applies unchanged.
