@@ -4,6 +4,10 @@ if status is-interactive
 
     # Direnv + Zoxide
     command -v direnv &> /dev/null && direnv hook fish | source
+    # fish 4.9 ships its functions COMPILED IN, so $__fish_data_dir/functions/cd.fish does not
+    # exist; zoxide's fish init sources exactly that path and warns twice on every shell.
+    # Copy the real cd function to the name zoxide looks for, so it skips the file.
+    functions -q __zoxide_cd_internal; or functions -c cd __zoxide_cd_internal
     command -v zoxide &> /dev/null && zoxide init fish --cmd z | source
 
     # Better ls
@@ -44,4 +48,3 @@ if status is-interactive
     end
     
 end
-zoxide init fish | source
