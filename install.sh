@@ -6,9 +6,9 @@ set -eu
 
 cd "$(dirname "$0")"
 
-# Which distro is this? Only two things differ between Arch and Debian here:
-# the package list (a few packages are named differently) and the command used
-# in the "install these packages" hints. Everything else is identical.
+# Which distro is this? Only two things differ between Arch, Debian and Fedora
+# here: the package list (a few packages are named differently) and the command
+# used in the "install these packages" hints. Everything else is identical.
 if command -v pacman >/dev/null 2>&1; then
     DISTRO=arch
     PKG_LIST=packages.txt
@@ -17,6 +17,10 @@ elif command -v apt-get >/dev/null 2>&1; then
     DISTRO=debian
     PKG_LIST=packages.debian.txt
     PKG_INSTALL="sudo apt install -y"
+elif command -v dnf >/dev/null 2>&1; then
+    DISTRO=fedora
+    PKG_LIST=packages.fedora.txt
+    PKG_INSTALL="sudo dnf install -y"
 else
     DISTRO=unknown
     PKG_LIST=packages.txt
@@ -26,6 +30,7 @@ fi
 if ! command -v stow >/dev/null 2>&1; then
     case "$DISTRO" in
         debian) echo "GNU Stow is required:  sudo apt install stow" >&2 ;;
+        fedora) echo "GNU Stow is required:  sudo dnf install stow" >&2 ;;
         *)      echo "GNU Stow is required:  sudo pacman -S stow" >&2 ;;
     esac
     exit 1
@@ -125,8 +130,8 @@ if command -v papirus-folders >/dev/null 2>&1; then
     fi
 else
     case "$DISTRO" in
-        debian) echo "==> skipping papirus-folders: needs 'papirus-icon-theme' + the papirus-folders script (see README, Debian section)" ;;
-        *)      echo "==> skipping papirus-folders: needs 'papirus-icon-theme' + 'papirus-folders-git' (see packages.txt)" ;;
+        debian|fedora) echo "==> skipping papirus-folders: needs 'papirus-icon-theme' + the papirus-folders script (see README, $DISTRO section)" ;;
+        *)             echo "==> skipping papirus-folders: needs 'papirus-icon-theme' + 'papirus-folders-git' (see packages.txt)" ;;
     esac
 fi
 
@@ -171,7 +176,12 @@ echo "  1) mouse accel (root):  sudo cp system-files/99-mouse-noaccel.conf /etc/
 echo "  2) wifi backend (root): sudo cp system-files/NetworkManager/conf.d/wifi_backend.conf /etc/NetworkManager/conf.d/"
 echo "       sudo systemctl disable --now wpa_supplicant.service   # iwd takes over (see packages.txt)"
 echo "  3) display manager (root, not stowed):"
-echo "       $PKG_INSTALL lightdm lightdm-gtk-greeter"
+# The GTK greeter package is lightdm-gtk-greeter on Debian/Arch, lightdm-gtk on Fedora.
+case "$DISTRO" in
+    fedora) GREETER=lightdm-gtk ;;
+    *)      GREETER=lightdm-gtk-greeter ;;
+esac
+echo "       $PKG_INSTALL lightdm $GREETER"
 echo "       sudo install -Dm644 system-files/lightdm/50-i3.conf /etc/lightdm/lightdm.conf.d/50-i3.conf"
 echo "       sudo systemctl disable sddm.service ; sudo systemctl enable lightdm.service"
 echo "     greeter on the wrong monitor / wrong refresh rate? -> examples/lightdm-display-setup.sh"

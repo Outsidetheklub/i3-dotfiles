@@ -33,7 +33,11 @@ import struct
 import subprocess
 import sys
 
-SRC_THEME = "Breeze_Light"          # theme to clone
+# Theme to clone. Debian's breeze-cursor-theme ships Breeze_Light; Fedora's ships
+# the KDE 6 name breeze_cursors. Pick whichever exists, or set MONO_CURSOR_SRC.
+SRC_THEME = os.environ.get("MONO_CURSOR_SRC") or next(
+    (t for t in ("Breeze_Light", "breeze_cursors", "Breeze")
+     if os.path.isdir(f"/usr/share/icons/{t}/cursors")), "Breeze_Light")
 OUT_THEME = "breeze-mono-light"     # result (this is what gets activated)
 NOMINAL_SIZE = 24                   # 24 nominal == 32px real for Breeze
 SAT_THRESHOLD = 0.25                # above this a cursor counts as coloured
@@ -112,7 +116,9 @@ def greyify(px):
 # ---------------------------------------------------------------- build the theme
 def build_theme():
     if not os.path.isdir(SRC_DIR):
-        sys.exit(f"error: {SRC_DIR} not found (install the 'breeze-cursors' package)")
+        sys.exit(f"error: {SRC_DIR} not found "
+                 "(install the Breeze cursor theme: breeze-cursor-theme on Fedora, "
+                 "breeze-cursor-theme on Debian)")
     names = sorted(os.listdir(SRC_DIR))
 
     def resolve(name, seen=None):

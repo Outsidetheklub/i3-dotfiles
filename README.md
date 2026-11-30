@@ -452,6 +452,95 @@ Same as the Arch VM route: no NVIDIA driver (use mesa + `qxl`/virtio-gpu), insta
 in `local.conf`. Note that i3 does not run XDG autostart, so under i3 the SPICE
 agent has to be started by `startup.sh` (it is, guarded, when the virtio port exists).
 
+## Fedora (dnf) machines
+
+Written against **Fedora 44** (minimal install, no GNOME) and checked against its
+package metadata on 2026-11-30. Only the package list and the driver route differ
+from the Arch/Debian sections: `packages.fedora.txt` instead of
+`packages.debian.txt`, and NVIDIA comes from RPM Fusion as an akmod. `install.sh`
+detects `dnf` itself and prints the right commands.
+
+### 1. Install Fedora
+
+Use the **Everything netinst** (~1.1 GB) and pick **"Minimal Install"** — the
+Workstation ISO brings GNOME, which then has to be removed again. In the installer:
+
+- **Btrfs** on `/` (the default), automatic partitioning. No separate `/home`:
+  this setup rebuilds from the repo in ~20 minutes.
+- Leave the root password empty so the installer gives your user `sudo`, same
+  reasoning as the Debian section.
+- Secure Boot can stay off. With it off, RPM Fusion's NVIDIA driver needs no MOK
+  enrolment — one less thing to break on kernel updates.
+
+### 2. First boot: RPM Fusion + NVIDIA (RTX boxes only)
+
+```sh
+sudo dnf upgrade --refresh -y
+sudo dnf install -y \
+  https://mirrors.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm \
+  https://mirrors.rpmfusion.org/nonfree/fedora/rpmfusion-nonfree-release-$(rpm -E %fedora).noarch.rpm
+sudo dnf install -y akmod-nvidia xorg-x11-drv-nvidia-cuda
+sudo reboot
+```
+
+After the reboot, **gate on this before installing anything else**:
+
+```sh
+nvidia-smi   # must list the RTX card
+```
+
+If it doesn't: `sudo akmods --force`, then check `/var/cache/akmods/`. Unlike
+Debian's DKMS, RPM Fusion rebuilds the module per kernel automatically — but a
+kernel can land before its matching kmod, so keep the previous kernel installed and
+boot it instead of panicking.
+
+### 3. Packages + repo
+
+```sh
+grep -v '^#' packages.fedora.txt | xargs sudo dnf install -y
+git clone git@github.com:Outsidetheklub/i3-dotfiles.git ~/i3-dotfiles
+~/i3-dotfiles/install.sh
+```
+
+`install.sh` picks `packages.fedora.txt` on its own; the stow steps, C helpers,
+GTK bookmarks and cursor theme are identical on all three distros.
+
+### 4. Where Fedora's names differ (already handled in the list/scripts)
+
+- `Thunar`, capital T — there is no lowercase `thunar` package.
+- `lightdm-gtk` is the greeter package (Debian: `lightdm-gtk-greeter`).
+- `xrandr` / `xsetroot` / `xinput` are separate packages (no `x11-xserver-utils`).
+- `glx-utils` instead of `mesa-utils`; `*-devel` instead of `*-dev`; no
+  `build-essential`.
+- `NetworkManager-wifi` is a separate package; `libspa-0.2-bluetooth` does not
+  exist — the Bluetooth SPA plugin is built into `pipewire`.
+- polkit agent: Fedora installs the agent binaries under **`/usr/libexec`**, so
+  `local-bin/polkit-agent` searches there as well as `/usr/lib`. `mate-polkit` is
+  the packaged agent (there is no `polkit-gnome` in Fedora).
+- Breeze cursors: Fedora may ship the KDE 6 name `breeze_cursors` instead of
+  `Breeze_Light`; `mono-cursor` auto-detects either (override with
+  `MONO_CURSOR_SRC=<theme>`).
+- SELinux is enforcing. If a custom path gets denied: `sudo ausearch -m avc -ts recent`,
+  then `restorecon` or `semanage fcontext`. Do not set it permissive.
+
+### 5. The things Fedora doesn't package
+
+- `akmod-nvidia`, `ffmpeg`, `steam` → RPM Fusion (step 2).
+- `starship` → upstream installer or `cargo install starship`; it is **not** in
+  f44 or f45 (checked 2026-11-30).
+- `papirus-folders` → upstream script into `~/.local/bin` (white folders), as on Debian.
+- `spotify-player` → `cargo install spotify-player`; the `src/spotify-player`
+  patch applies unchanged.
+- `waterfox` → BrowserWorks third-party repo, or the flatpak.
+- **Packaged here but not on Debian:** `adw-gtk3-theme`, `tailscale`, `podman`.
+
+### 6. Not ported yet
+
+- `sysup` is Debian-only (apt + dpkg + DKMS module paths). On Fedora the same job
+  is `dnf upgrade --refresh` + `flatpak update`, and the NVIDIA module is an
+  akmod (rebuild with `sudo akmods --force`; verify with `nvidia-smi`).
+- `pkg-sources` needs a dnf backend — separate repo, `Outsidetheklub/pkg-sources`.
+
 ## Machine-specific config
 
 `~/.config/i3/config` ends with `include ~/.config/i3/local.conf`. That file is

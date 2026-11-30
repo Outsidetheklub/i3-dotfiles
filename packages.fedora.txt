@@ -1,0 +1,139 @@
+# Packages this setup needs — Fedora (44, x86_64), minimal install (no GNOME).
+# Install:  grep -v '^#' packages.fedora.txt | xargs sudo dnf install -y
+#
+# Names verified against Fedora 44's package metadata (mdapi.fedoraproject.org)
+# on 2026-11-30 — every uncommented line below exists there. Fedora 45 keeps the
+# same names. Debian/Arch differences are called out; RPM Fusion / COPR / source
+# items are in the block at the bottom, like the Debian list does.
+
+i3
+i3status
+i3lock
+
+# VSync for X11 — i3 is not a compositor, so windowed content tears.
+picom
+
+redshift
+rofi
+kitty
+
+# File manager + the mount stack. Fedora's package is Thunar with a capital T
+# (there is no lowercase 'thunar'), and Debian's gvfs-backends is split into one
+# package per back-end here.
+Thunar
+thunar-volman
+gvfs
+gvfs-fuse
+gvfs-mtp
+gvfs-gphoto2
+gvfs-afc
+gvfs-smb
+udisks2
+
+pavucontrol
+
+# polkit agent. Fedora has no polkit-gnome; mate-polkit is the equivalent
+# standalone agent (Debian list uses the same package for the same reason).
+# local-bin/polkit-agent searches /usr/libexec as well as /usr/lib, because
+# Fedora installs the agent binaries under /usr/libexec.
+mate-polkit
+
+maim
+slop
+xclip
+playerctl
+brightnessctl
+wireplumber
+
+# X utilities. Fedora ships xrandr and xsetroot as their own packages — there is
+# no x11-xserver-utils metapackage.
+xrandr
+xsetroot
+xinput
+xdotool
+
+stow
+git
+sudo
+
+papirus-icon-theme
+
+# Cursor theme source for local-bin/mono-cursor. Fedora's package ships
+# /usr/share/icons/Breeze_Light; mono-cursor also accepts breeze_cursors (KDE 6's
+# name) if that is what lands here. Verify after install with:
+#   ls -d /usr/share/icons/*reeze*
+breeze-cursor-theme
+
+python3
+fish
+
+# Noto faces — same three as the Debian list, Fedora's google-noto-* naming.
+google-noto-sans-fonts
+google-noto-sans-mono-fonts
+google-noto-color-emoji-fonts
+
+# starship is NOT in Fedora's repos (checked f44 and f45): install with
+#   curl -sS https://starship.rs/install.sh | sh        # ~/.local/bin
+# or  cargo install starship
+fastfetch
+xdg-user-dirs
+
+# PipeWire stack. Debian's libspa-0.2-bluetooth has no Fedora counterpart — the
+# bluetooth SPA plugin is built into pipewire itself here.
+pipewire
+pipewire-pulseaudio
+pipewire-alsa
+
+# Networking + Bluetooth. NetworkManager-wifi is a separate package on Fedora;
+# bluetoothctl ships inside bluez, same as Debian.
+NetworkManager
+NetworkManager-wifi
+iwd
+bluez
+
+sxiv
+mpv
+
+# X server + GL. Fedora splits the server and the libinput driver, and calls the
+# GL demo tools glx-utils (Debian: mesa-utils).
+xorg-x11-server-Xorg
+xorg-x11-drv-libinput
+glx-utils
+mesa-dri-drivers
+
+# Headers + compiler for the C helpers (src/*.c, built by install.sh).
+# Fedora uses *-devel instead of *-dev and has no build-essential metapackage.
+libX11-devel
+libXext-devel
+libXScrnSaver-devel
+gcc
+make
+glibc-devel
+
+# Display manager. Fedora's greeter package is lightdm-gtk
+# (Debian: lightdm-gtk-greeter). Config still goes to /etc/lightdm/.
+lightdm
+lightdm-gtk
+
+curl
+ca-certificates
+
+# ── Where Fedora differs from the Debian "not in repos" block ────────────────
+#   adw-gtk3-theme   -> IS packaged on Fedora:  sudo dnf install adw-gtk3-theme
+#   tailscale        -> IS packaged on Fedora:  sudo dnf install tailscale
+#   podman           -> IS packaged on Fedora (rootless quadlets, as on Debian)
+#
+# ── Still not packaged: same treatment as on Debian ──────────────────────────
+#   akmod-nvidia     -> RPM Fusion nonfree:  akmod-nvidia xorg-x11-drv-nvidia-cuda
+#                       (Secure Boot is off on this box, so no MOK enrolment)
+#   ffmpeg           -> RPM Fusion free (full codecs, not Fedora's crippled build)
+#   steam            -> RPM Fusion nonfree
+#   papirus-folders  -> upstream script into ~/.local/bin (white folders)
+#   uv               -> Astral's installer script (~/.local/bin)
+#   spotify-player   -> `cargo install spotify-player`; the src/spotify-player
+#                       patch in this repo applies unchanged
+#   waterfox         -> BrowserWorks third-party repo, or the flatpak
+#   vikunja          -> container/quadlet + browser client, as before
+#
+# Deliberately NOT needed: feh (no wallpaper), cliphist (no clipboard history),
+# any Nerd Font (stock Noto since 2026-10-23).

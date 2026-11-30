@@ -11,16 +11,22 @@
 # get GUI auth prompts.
 set -u
 
-for agent in \
-    /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 \
-    /usr/lib/mate-polkit/polkit-mate-authentication-agent-1 \
-    /usr/lib/lxpolkit/lxpolkit \
-    /usr/lib/polkit-kde-authentication-agent-1 \
-    /usr/lib/x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1
-do
-    [ -x "$agent" ] || continue
-    pgrep -f "$(basename "$agent")" >/dev/null 2>&1 && exit 0
-    exec "$agent"
+# Two roots, because the packages disagree: Debian (and Arch) put the agents in
+# /usr/lib/<name>/, Fedora — and everything else using libexecdir=%{_libexecdir} —
+# puts them in /usr/libexec/. Check both, Debian's layout second.
+for root in /usr/libexec /usr/lib; do
+    for rel in \
+        polkit-gnome/polkit-gnome-authentication-agent-1 \
+        mate-polkit/polkit-mate-authentication-agent-1 \
+        lxpolkit/lxpolkit \
+        polkit-kde-authentication-agent-1 \
+        x86_64-linux-gnu/libexec/polkit-kde-authentication-agent-1
+    do
+        agent="$root/$rel"
+        [ -x "$agent" ] || continue
+        pgrep -f "$(basename "$agent")" >/dev/null 2>&1 && exit 0
+        exec "$agent"
+    done
 done
 
 exit 0
