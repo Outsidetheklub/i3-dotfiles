@@ -19,7 +19,9 @@
 # ── Modifier & programs ─────────────────────────────────
 set $mod Mod4
 set $terminal kitty
-set $browser waterfox 
+# Waterfox is the Flatpak on this box (net.waterfox.waterfox); the bare `waterfox`
+# command does not exist. Flatpak app ids are what `flatpak list --app` shows.
+set $browser flatpak run net.waterfox.waterfox
 set $editor zed
 set $filemanager thunar
 
@@ -236,9 +238,13 @@ bindsym $mod+Shift+a exec --no-startup-id $HOME/.local/bin/awake-toggle
 bar {
     status_command i3status
     position bottom
-    # Stock default size/family (i3bar's own default is pango:monospace 8);
-    # written out so it is grep-able rather than implicit.
-    font pango:monospace 8
+    # i3bar's own default, written out so it is grep-able. The *look* depends on what
+    # fontconfig resolves `monospace` to (Fedora: Noto Sans Mono, Debian: DejaVu) and on
+    # Xft hinting — Fedora defaults to hintmedium, which made small text look bold/blurry.
+    # ~/.Xresources now pins hintslight + RGB subpixel (2026-11-30).
+    # Sizes measured on this box (1920x1080): 8 = 22px, 7 = 19px, 6 = 18px.
+    # 6 is the Debian look (confirmed by eye 2026-11-30); below that gains nothing.
+    font pango:monospace 6
     workspace_buttons yes
     strip_workspace_numbers no
     binding_mode_indicator yes

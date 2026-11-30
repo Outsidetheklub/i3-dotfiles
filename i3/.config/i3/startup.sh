@@ -7,6 +7,12 @@
 # Wait for X to settle
 sleep 1
 
+# X resources: Xcursor.theme/size live here. libXcursor reads these for X11 apps
+# (rofi, kitty's window chrome, anything not going through GTK), and ~/.xprofile is
+# NOT sourced on this box (LightDM Exec=i3). Without this, the cursor falls back to
+# the 24px default and looks tiny next to the GTK setting.
+[ -f "$HOME/.Xresources" ] && xrdb -merge "$HOME/.Xresources" 2>/dev/null
+
 # Machine-specific values (untracked, optional): see examples/machine.env.
 # Sourced before anything below, so display.sh and the scripts can use it.
 [ -f "$HOME/.config/i3/machine.env" ] && . "$HOME/.config/i3/machine.env"
@@ -19,6 +25,19 @@ sleep 1
 # is what turns the second screen on.
 if [ -x "$HOME/.config/i3/display.sh" ]; then
     "$HOME/.config/i3/display.sh"
+fi
+
+# Keyboard: Swedish layout for the ANSI board. seinans = stock `se` plus < > | on the
+# 3rd level (Caps = that level), so an ANSI keyboard keeps them reachable. The variant
+# is stowed at ~/.config/xkb/symbols/seinans.
+# NOTE (Fedora 2026-11-30): LightDM's i3.desktop runs `Exec=i3` directly, so no Xsession
+# script runs and ~/.xprofile is NEVER sourced on this box. This is the earliest hook we own.
+# The -print | xkbcomp pipeline is what lets a per-user symbol file work: setxkbmap alone
+# can't load a layout that isn't in /usr/share/X11/xkb.
+if ! setxkbmap -I"$HOME/.config/xkb" -layout seinans -model pc105 \
+        -option lv3:caps_switch -option terminate:ctrl_alt_bksp -print 2>/dev/null \
+     | xkbcomp -I"$HOME/.config/xkb" -xkb - "$DISPLAY" 2>/dev/null; then
+    setxkbmap se -option terminate:ctrl_alt_bksp 2>/dev/null
 fi
 
 # Night light — only when this machine has a location configured. Unset means we
