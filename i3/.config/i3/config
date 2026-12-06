@@ -199,7 +199,9 @@ bindsym $mod+Ctrl+Print exec --no-startup-id ~/.local/bin/screenshot.sh window -
 bindsym $mod+Ctrl+Shift+Print exec --no-startup-id ~/.local/bin/screenshot.sh pick --clip-only
 
 # ── Spotify ─────────────────────────────────────────────
-bindsym $mod+m exec --no-startup-id kitty -e spotify_player
+# Music: spotifast 0.17.3 (rpm, native GUI client) - replaced the cargo-built
+# spotify_player TUI on 2026-12-06. It lives in /usr/bin, so no PATH workaround needed.
+bindsym $mod+m exec spotifast
 
 # ── Settings hub (rofi) ─────────────────────────────────
 # Default apps, GTK appearance, displays, audio, network, bluetooth, i3 config.
@@ -247,6 +249,10 @@ bar {
     font pango:monospace 6
     workspace_buttons yes
     strip_workspace_numbers no
+    # System tray only on the secondary screen (HDMI-0 = right). Without this i3bar
+    # puts it on the primary (DP-2), where it covered the status text area.
+    # Note: tray_output takes an output name, not 'primary' when you want a specific one.
+    tray_output HDMI-0
     binding_mode_indicator yes
 
     # No colors block on purpose: i3bar's stock palette applies (black bar,

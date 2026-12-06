@@ -64,6 +64,28 @@ if [ -n "$paired" ]; then
     done)
     menu="${menu}--- Paired devices ---\n${paired_menu}\n"
 fi
+# Trusted but no longer paired: a bond can vanish across a reboot (the buds
+# re-pair with a phone, or their firmware clears it) and BlueZ keeps only the
+# Trusted flag - which used to make the device silently disappear from this menu
+# (2026-12-01). Offer it as "Pair" instead.
+unpaired=$(bluetoothctl devices 2>/dev/null | while IFS= read -r _line; do
+    _mac=$(printf '%s' "$_line" | awk '{print $2}')
+    [ -n "$_mac" ] || continue
+    _info=$(bluetoothctl info "$_mac" 2>/dev/null)
+    printf '%s\n' "$_info" | grep -q 'Paired: yes' && continue
+    printf '%s\n' "$_info" | grep -q 'Trusted: yes' && printf '%s\n' "$_line"
+done)
+if [ -n "$unpaired" ]; then
+    unpaired_menu=$(printf '%s\n' "$unpaired" | while IFS= read -r line; do
+        [ -z "$line" ] && continue
+        mac=$(printf '%s' "$line" | awk '{print $2}')
+        name=$(printf '%s' "$line" | cut -d' ' -f3-)
+        # Connect, not Pair: these devices re-pair implicitly on connect (measured
+        # 2026-12-01 — `pair` failed while `connect` succeeded and set Paired: yes).
+        printf 'Connect %s (%s)\n' "$name" "$mac"
+    done)
+    menu="${menu}--- Trusted, not paired ---\n${unpaired_menu}\n"
+fi
 menu="${menu}--- Actions ---\nScan for new devices\nPower off\n"
 
 choice=$(printf '%b' "$menu" | pick)
@@ -78,14 +100,22 @@ case "$choice" in
     "Scan for new devices")
         prog "Scanning for devices (~10s)…"
         bluetoothctl pairable on >/dev/null 2>&1
-        scan=$(bluetoothctl --timeout 10 scan on 2>&1)
-        found=$(printf '%s\n' "$scan" \
-            | perl -pe 's/\e\[[0-9;]*[a-zA-Z]//g' \
+        # Discovery must stay ON while pairing: BlueZ drops a device from its cache as
+        # soon as the scanning session ends, and `pair` then fails with "not available"
+        # (measured 2026-12-06 with the WH-CH720N). So scan detached, with a timeout that
+        # outlives the 10 s we spend parsing, and kill it once we are done.
+        scanfile=$(mktemp)
+        bluetoothctl --timeout 30 scan on >"$scanfile" 2>&1 &
+        scan_pid=$!
+        sleep 10
+        found=$(perl -pe 's/\e\[[0-9;]*[a-zA-Z]//g' "$scanfile" \
             | awk '/^\[NEW\] Device / {
                        mac=$3; $1=$2=$3=""; sub(/^ +/,"");
                        if (!seen[mac]++) print mac "|" $0
                    }')
         if [ -z "$found" ]; then
+            kill "$scan_pid" 2>/dev/null || true
+            rm -f "$scanfile"
             bluetoothctl pairable off >/dev/null 2>&1
             notify "No devices found"
             exit 0
@@ -105,6 +135,8 @@ case "$choice" in
                     || notify "Could not connect to $dev"
             fi
         fi
+        kill "$scan_pid" 2>/dev/null || true
+        rm -f "$scanfile"
         bluetoothctl pairable off >/dev/null 2>&1
         ;;
     "Connect "*)
@@ -120,4 +152,5 @@ case "$choice" in
         nm=$(printf '%s' "$choice" | sed 's/^Disconnect //; s/ *([^)]*)$//')
         bluetoothctl disconnect "$ac" >/dev/null 2>&1 && notify "Disconnected $nm"
         ;;
+
 esac

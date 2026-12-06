@@ -27,6 +27,15 @@ if [ -x "$HOME/.config/i3/display.sh" ]; then
     "$HOME/.config/i3/display.sh"
 fi
 
+# Secret service: Ente Auth (and any libsecret app) needs org.freedesktop.secrets.
+# Fedora's minimal install has no gnome-keyring daemon, so libsecret fails with
+# "Failed to unlock the keyring" and the app shows an empty window (2026-11-30).
+# NOTE: the keyring is unlocked with its own password unless gnome-keyring-pam is
+# installed and PAM is wired for lightdm - otherwise expect one prompt per login.
+if command -v gnome-keyring-daemon >/dev/null 2>&1; then
+    eval "$(gnome-keyring-daemon --start --components=secrets 2>/dev/null)" >/dev/null 2>&1 || true
+fi
+
 # Keyboard: Swedish layout for the ANSI board. seinans = stock `se` plus < > | on the
 # 3rd level (Caps = that level), so an ANSI keyboard keeps them reachable. The variant
 # is stowed at ~/.config/xkb/symbols/seinans.

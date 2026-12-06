@@ -15,7 +15,13 @@ set -u
 # /usr/lib/<name>/, Fedora — and everything else using libexecdir=%{_libexecdir} —
 # puts them in /usr/libexec/. Check both, Debian's layout second.
 for root in /usr/libexec /usr/lib; do
+    # Fedora/RPM ship the agents FLAT in /usr/libexec (no package subdir) - 2026-12-01.
+    # Without those entries this wrapper silently exits and NOTHING can raise a polkit
+    # dialog: Thunar mounts, pkexec and Ente Auth's app-lock all fail quietly.
     for rel in \
+        polkit-mate-authentication-agent-1 \
+        xfce-polkit \
+        polkit-gnome-authentication-agent-1 \
         polkit-gnome/polkit-gnome-authentication-agent-1 \
         mate-polkit/polkit-mate-authentication-agent-1 \
         lxpolkit/lxpolkit \
