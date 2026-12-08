@@ -1,0 +1,102 @@
+#!/bin/sh
+# media-idle-guard — keep the screen awake while media is actually playing.
+#
+# Why: on bare X11 the idle timer only counts INPUT. A YouTube video sends none,
+# so DPMS blanked the screen 10 minutes into a film (Vasileios, 2026-12-08).
+# This loop resets the X idle counter while something plays, and does nothing
+# otherwise — so normal blanking still applies once the room goes quiet.
+#
+# Two independent signals, OR'd (2026-12-08):
+#   * audio  — any PipeWire sink-input in State: RUNNING (covers mpv/VLC/games,
+#              and browsers whose MPRIS is not exposed)
+#   * MPRIS  — playerctl reports Playing (covers a video whose audio track is
+#              muted or absent, e.g. YouTube with the volume at 0)
+#
+# Writes $XDG_RUNTIME_DIR/media-idle-guard.state while holding, and points
+# ~/.cache/media-idle-guard/media at it so the i3status block can show MEDIA.
+# The symlink is removed when playback stops, so the indicator can never be
+# stale across a session (same trick as awake-toggle).
+#
+# Singleton via flock, same as gamepad-idle-guard.
+set -u
+
+INTERVAL=${INTERVAL:-20}
+STATE_DIR=${XDG_RUNTIME_DIR:-/tmp}
+STATE="$STATE_DIR/media-idle-guard.state"
+CACHE_DIR="$HOME/.cache/media-idle-guard"
+CACHE="$CACHE_DIR/media"
+
+mkdir -p "$CACHE_DIR"
+
+# One instance only: hold an fd on the lock for the life of the process.
+exec 9>"$STATE_DIR/media-idle-guard.lock" || exit 1
+if ! flock -n 9; then
+    echo "another instance is running" >&2
+    exit 1
+fi
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+audio_playing() {
+    have pactl || return 1
+    pactl list sink-inputs 2>/dev/null | grep -q 'State: RUNNING'
+}
+
+mpris_playing() {
+    have playerctl || return 1
+    playerctl -a status 2>/dev/null | grep -q '^Playing'
+}
+
+playing() {
+    # Test hook: MEDIA_IDLE_GUARD_TEST=1 forces the "holding" path.
+    [ "${MEDIA_IDLE_GUARD_TEST:-}" = "1" ] && return 0
+    audio_playing || mpris_playing
+}
+
+# announce <state>: only touch the filesystem when the state actually changes.
+announce() {
+    case "$1" in
+    playing)
+        printf 'playing\n' > "$STATE.tmp" 2>/dev/null &&
+            mv -f "$STATE.tmp" "$STATE" 2>/dev/null
+        ln -sfn "$STATE" "$CACHE"
+        ;;
+    idle)
+        rm -f "$CACHE" "$STATE.tmp"
+        ;;
+    esac
+}
+
+# One-shot mode: evaluate once and exit. Used by install.sh/tests so the guard
+# can be verified without leaving a loop running.
+if [ "${MEDIA_IDLE_GUARD_ONESHOT:-}" = "1" ]; then
+    if playing; then
+        xset s reset 2>/dev/null || true
+        announce playing
+    else
+        announce idle
+    fi
+    exit 0
+fi
+
+state=idle
+trap 'announce idle; exit 0' INT TERM HUP
+
+while :; do
+    if playing; then
+        # Reset the server's idle counter: this is the same clock DPMS and the
+        # screen saver time out on, so blanking never reaches its timeout.
+        xset s reset 2>/dev/null || true
+        new=playing
+    else
+        new=idle
+    fi
+
+    [ "$new" != "$state" ] && {
+        state=$new
+        announce "$state"
+    }
+
+    sleep "$INTERVAL" &
+    wait $!
+done

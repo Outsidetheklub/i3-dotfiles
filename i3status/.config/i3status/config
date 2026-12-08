@@ -19,6 +19,7 @@ general {
 }
 
 order += "read_file awake"
+order += "read_file media"
 order += "battery all"
 order += "wireless _first_"
 order += "disk /"
@@ -56,6 +57,14 @@ tztime local {
 read_file awake {
         path = "~/.cache/awake-toggle/awake"
         format = "AWAKE"
+        format_bad = ""
+}
+
+# Media indicator: "MEDIA" while media-idle-guard is holding the screen awake
+# for playback. Gone the moment playback stops, so it cannot go stale.
+read_file media {
+        path = "~/.cache/media-idle-guard/media"
+        format = "MEDIA"
         format_bad = ""
 }
 

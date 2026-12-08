@@ -107,3 +107,9 @@ fi
 # screen mid-game ("AFK"). Disables blanking while the gamepad is in use and
 # restores it afterwards. (singleton via flock)
 ~/.local/bin/gamepad-idle-guard >> /tmp/gamepad-idle-guard.log 2>&1 &
+
+# Media idle guard — the idle timer only counts INPUT, so a playing video still
+# blanked the screen after 10 min (Vasileios, 2026-12-08). Resets the X idle
+# counter while audio (PipeWire) or MPRIS media is playing, and leaves normal
+# blanking alone otherwise. The bar shows MEDIA while it is holding.
+~/.local/bin/media-idle-guard >> /tmp/media-idle-guard.log 2>&1 &
