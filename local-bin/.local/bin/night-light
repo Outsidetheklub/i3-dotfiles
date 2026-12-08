@@ -1,0 +1,71 @@
+#!/bin/sh
+# night-light — absolute night tint, immune to gamma stacking.
+#
+# Background (2026-12-08): on this NVIDIA driver successive gamma writes COMPOUND
+# instead of replacing. Measured with the redshift daemon running: Brightness
+# went 1.00 -> 0.72 -> 0.52 for the same 3000 K, and after a few i3 restarts the
+# screen was effectively colour blind (Gamma -0.37:1.0:2.9, Brightness 0.39).
+#
+# The daemon re-applies on its own schedule, so it cannot be trusted to keep a
+# stable value. Instead this loop, once a minute:
+#   1. zeroes every connected head's ramp (xrandr --gamma 1.0:1.0:1.0)
+#   2. applies the temperature ONCE, one-shot (redshift -O), which exits
+# Reset-then-apply is deterministic: measured 0.72 on every cycle at 3000 K.
+#
+# Temperature comes from redshift itself, so the day/night ramp and the location
+# stay in one place (REDSHIFT_LOCATION / REDSHIFT_DAY_TEMP / REDSHIFT_NIGHT_TEMP
+# in ~/.config/i3/machine.env). No daemon is started: this script owns the gamma.
+#
+# Singleton via flock, like the other guards.
+set -u
+
+# machine.env is sourced (not exported) by startup.sh, so a child process does
+# not inherit it. Read it here when we were started without it.
+if [ -z "${REDSHIFT_LOCATION:-}" ] && [ -f "$HOME/.config/i3/machine.env" ]; then
+    . "$HOME/.config/i3/machine.env"
+fi
+: "${REDSHIFT_LOCATION:?night-light needs REDSHIFT_LOCATION set}"
+DAY=${REDSHIFT_DAY_TEMP:-6500}
+NIGHT=${REDSHIFT_NIGHT_TEMP:-3000}
+INTERVAL=${INTERVAL:-60}
+
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/night-light.lock" || exit 1
+if ! flock -n 9; then
+    echo "another instance is running" >&2
+    exit 0
+fi
+
+connected() { xrandr --query 2>/dev/null | awk '/ connected/ {print $1}'; }
+
+reset_gamma() {
+    for o in $(connected); do
+        xrandr --output "$o" --gamma 1.0:1.0:1.0 >/dev/null 2>&1 || true
+    done
+}
+
+current_temp() {
+    redshift -l "$REDSHIFT_LOCATION" -t "$DAY:$NIGHT" -p 2>/dev/null \
+        | sed -n 's/.*Color temperature: \([0-9][0-9]*\)K.*/\1/p'
+}
+
+apply_once() {
+    temp=$1
+    reset_gamma
+    if command -v redshift >/dev/null 2>&1; then
+        redshift -l "$REDSHIFT_LOCATION" -O "$temp" -m randr >/dev/null 2>&1 || true
+    fi
+}
+
+if [ "${NIGHT_LIGHT_ONESHOT:-}" = "1" ]; then
+    apply_once "$(current_temp || echo "$NIGHT")"
+    exit 0
+fi
+
+trap 'exit 0' INT TERM HUP
+while :; do
+    temp=$(current_temp)
+    [ -n "$temp" ] || temp=$NIGHT
+    apply_once "$temp"
+    sleep "$INTERVAL" &
+    wait $!
+done

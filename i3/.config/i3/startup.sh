@@ -50,18 +50,23 @@ if ! setxkbmap -I"$HOME/.config/xkb" -layout seinans -model pc105 \
 fi
 
 # Night light — only when this machine has a location configured. Unset means we
-# simply don't start redshift (no wrong-location tint for anyone else's clone).
+# simply don't start it (no wrong-location tint for anyone else's clone).
+#
+# The tint is owned by night-light (local-bin/), NOT by a redshift daemon.
+# Reasons, all measured on this box 2026-12-08:
+#   * the NVIDIA driver COMPOUNDS successive gamma writes instead of replacing
+#     them: Brightness 1.0 -> 0.72 -> 0.52 for the same 3000 K, and after a few
+#     i3 restarts Gamma -0.37:1.0:2.9 / Brightness 0.39 = "colour blind";
+#   * a redshift daemon re-applies on its own schedule, so it cannot hold a value;
+#   * redshift ignores SIGTERM here, so orphans survive and fight over the ramp.
+# night-light zeroes the ramps and applies one-shot once a minute (deterministic),
+# and is a flock singleton, so running this file twice is harmless.
 if [ -n "${REDSHIFT_LOCATION:-}" ]; then
-    # -t/-m passed explicitly: redshift refuses to parse the config file on this
-    # box ("Unable to load config file", even for a minimal one), so it silently
-    # fell back to 6500/4500 defaults and the tint was much weaker than intended.
-    # A session switch leaves the previous session's redshift alive, holding a
-    # connection to an X server that no longer exists: it still answers pgrep, so
-    # the old guard skipped starting a fresh one and the tint silently vanished
-    # (measured gamma 1.0:1.0:1.0 while "redshift was running", 2026-11-18).
-    # Kill the orphan, then start one bound to *this* X server.
-    pkill -x redshift 2>/dev/null && sleep 0.3
-    redshift -l "$REDSHIFT_LOCATION" -t 6500:3500 -m randr &
+    export REDSHIFT_LOCATION REDSHIFT_NIGHT_TEMP REDSHIFT_DAY_TEMP 2>/dev/null || true
+    pkill -x redshift 2>/dev/null || true
+    sleep 0.2
+    pkill -9 -x redshift 2>/dev/null || true
+    night-light >> /tmp/night-light.log 2>&1 &
 fi
 
 # Background: none — solid black. i3/X have no wallpaper of their own; the root
