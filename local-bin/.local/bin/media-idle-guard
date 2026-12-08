@@ -84,9 +84,16 @@ trap 'announce idle; exit 0' INT TERM HUP
 
 while :; do
     if playing; then
-        # Reset the server's idle counter: this is the same clock DPMS and the
-        # screen saver time out on, so blanking never reaches its timeout.
+        # Two resets, because they are not the same clock on this setup:
+        #   * xset s reset        -> the screen saver timer (XScreensaver ext)
+        #   * a zero-length XTEST motion -> a real input event, which is what the
+        #     DPMS idle counter watches. On NVIDIA, xset s reset alone did NOT keep
+        #     DPMS from firing (measured 2026-12-08: screen still blanked at 600 s
+        #     with MEDIA in the bar), so synthesise an input event as well.
         xset s reset 2>/dev/null || true
+        if command -v xdotool >/dev/null 2>&1; then
+            xdotool mousemove_relative -- 0 0 >/dev/null 2>&1 || true
+        fi
         new=playing
     else
         new=idle
@@ -97,6 +104,9 @@ while :; do
         announce "$state"
     }
 
-    sleep "$INTERVAL" &
+    # Close the lock fd for the child: flock is held by the open fd, so a sleep
+    # that inherited it would keep a dead guard "running" (same bug as night-light,
+    # 2026-12-08).
+    sleep "$INTERVAL" 9>&- &
     wait $!
 done
