@@ -61,11 +61,25 @@ if [ "${NIGHT_LIGHT_ONESHOT:-}" = "1" ]; then
     exit 0
 fi
 
+# Only (re)apply when the target temperature actually changes, or when nothing
+# was applied yet. Zeroing the ramps is visible as a short neutral flash, so
+# doing it every minute was flickering the screen (reported 2026-12-08). Overnight
+# the temperature is constant, so after the first apply nothing happens at all.
+last_file="${XDG_RUNTIME_DIR:-/tmp}/night-light.last"
+last=$(cat "$last_file" 2>/dev/null || echo "")
+
 trap 'exit 0' INT TERM HUP
 while :; do
     temp=$(current_temp)
     [ -n "$temp" ] || temp=$NIGHT
-    apply_once "$temp"
-    sleep "$INTERVAL" &
+    if [ "$temp" != "$last" ]; then
+        apply_once "$temp"
+        printf '%s\n' "$temp" > "$last_file" 2>/dev/null || true
+        last=$temp
+        echo "$(date +%H:%M:%S) applied ${temp}K"
+    fi
+    # Close the lock fd for the child: flock survives a parent that has died, so an
+    # inherited fd on "sleep" would keep a dead instance "running" (hit 2026-12-08).
+    sleep "$INTERVAL" 9>&- &
     wait $!
 done
