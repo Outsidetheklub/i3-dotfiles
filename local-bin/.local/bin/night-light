@@ -78,7 +78,16 @@ while :; do
     temp=$(current_temp)
     [ -n "$temp" ] || temp=$NIGHT
     temp=$(( (temp / QUANTUM) * QUANTUM ))
-    if [ "$temp" != "$last" ]; then
+    # Another tool (a metamode change, display-recover, an X restart) can wipe the
+    # ramp behind our back; the temp file alone cannot tell. If the target wants a
+    # tint but the hardware says neutral, re-apply (2026-12-09: tint vanished at
+    # 18:55 after metamode work and stayed off for hours).
+    cur_b=$(xrandr --verbose 2>/dev/null | awk '/Brightness:/ {print $2; exit}')
+    ramp_neutral=0
+    [ -n "$cur_b" ] && awk -v b="$cur_b" 'BEGIN { exit !(b > 0.99) }' && ramp_neutral=1
+
+    if [ "$temp" != "$last" ] ||
+       { [ "$ramp_neutral" -eq 1 ] && [ "$temp" -lt $((DAY - 200)) ]; }; then
         apply_once "$temp"
         printf '%s\n' "$temp" > "$last_file" 2>/dev/null || true
         last=$temp
