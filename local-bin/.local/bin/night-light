@@ -19,6 +19,9 @@
 # Singleton via flock, like the other guards.
 set -u
 
+# xrandr needs a display; a copy started from a plain shell may not inherit one.
+export DISPLAY="${DISPLAY:-:0}"
+
 # machine.env is sourced (not exported) by startup.sh, so a child process does
 # not inherit it. Read it here when we were started without it.
 if [ -z "${REDSHIFT_LOCATION:-}" ] && [ -f "$HOME/.config/i3/machine.env" ]; then
@@ -48,6 +51,34 @@ reset_gamma() {
     done
 }
 
+# The 60 Hz panel carries ForceCompositionPipeline and drops signal when NVIDIA
+# re-initialises its head - which a gamma write can do. That head was only ever
+# safe to touch deliberately; an automated ramp turns it into an unpredictable
+# dark screen. Check, never assume: if it lost its mode, re-plug it once.
+head_active() {
+    xrandr --query 2>/dev/null | awk -v w="$1" '
+        $1 == w { inb = 1; next }
+        inb && /^[^ \t]/ { inb = 0 }
+        inb && /\*/ { found = 1 }
+        END { exit !found }'
+}
+
+SECONDARY=${NIGHT_SECONDARY_HEAD:-HDMI-0}
+RECOVER=$(command -v display-recover 2>/dev/null || echo "$HOME/.local/bin/display-recover")
+
+check_secondary() {
+    # grep -qx, not a case pattern: connected() prints one name per line, so
+    # \" HDMI-0 \" never matched \"HDMI-0\n\".
+    connected | grep -qx "$SECONDARY" || return 0
+    head_active "$SECONDARY" && return 0
+    printf '%s %s lost its mode - recovering\n' "$(date +%H:%M:%S)" "$SECONDARY"
+    "$RECOVER" >/dev/null 2>&1 || true
+    sleep 2
+    head_active "$SECONDARY" \
+        && printf '%s %s recovered\n' "$(date +%H:%M:%S)" "$SECONDARY" \
+        || printf '%s %s still dark - run display-recover by hand\n' "$(date +%H:%M:%S)" "$SECONDARY"
+}
+
 current_temp() {
     redshift -l "$REDSHIFT_LOCATION" -t "$DAY:$NIGHT" -p 2>/dev/null \
         | sed -n 's/.*Color temperature: \([0-9][0-9]*\)K.*/\1/p'
@@ -63,6 +94,8 @@ apply_once() {
 
 if [ "${NIGHT_LIGHT_ONESHOT:-}" = "1" ]; then
     apply_once "$(current_temp || echo "$NIGHT")"
+    sleep 2
+    check_secondary
     exit 0
 fi
 
@@ -92,7 +125,13 @@ while :; do
         printf '%s\n' "$temp" > "$last_file" 2>/dev/null || true
         last=$temp
         echo "$(date +%H:%M:%S) applied ${temp}K"
+        # The write that just happened is what can cost the second screen, so look
+        # immediately rather than waiting for the next minute.
+        sleep 2
+        check_secondary
     fi
+    # Catches anything that re-inits the head outside a tint step (DPMS, restarts).
+    check_secondary
     # Close the lock fd for the child: flock survives a parent that has died, so an
     # inherited fd on "sleep" would keep a dead instance "running" (hit 2026-12-08).
     sleep "$INTERVAL" 9>&- &
