@@ -67,14 +67,27 @@ SECONDARY=${NIGHT_SECONDARY_HEAD:-HDMI-0}
 RECOVER=$(command -v display-recover 2>/dev/null || echo "$HOME/.local/bin/display-recover")
 
 check_secondary() {
-    # grep -qx, not a case pattern: connected() prints one name per line, so
-    # \" HDMI-0 \" never matched \"HDMI-0\n\".
-    connected | grep -qx "$SECONDARY" || return 0
-    head_active "$SECONDARY" && return 0
+    # One xrandr call, not three: every xrandr costs ~100 ms of Xorg CPU on the
+    # NVIDIA driver (measured 2026-12-14), and each call blocks the X server.
+    q=${1:-}
+    # --current uses the cached resource list (measured 1 ms vs ~110 ms for
+    # --query/--verbose on this NVIDIA driver); --current carries the same
+    # "connected" lines and the * active-mode marker.
+    [ -n "$q" ] || q=$(xrandr --current 2>/dev/null)
+    printf '%s\n' "$q" | grep -q "^$SECONDARY connected" || return 0
+    printf '%s\n' "$q" | awk -v w="$SECONDARY" '
+        $1 == w { inb = 1; next }
+        inb && /^[^ \t]/ { inb = 0 }
+        inb && /\*/ { found = 1 }
+        END { exit !found }' && return 0
     printf '%s %s lost its mode - recovering\n' "$(date +%H:%M:%S)" "$SECONDARY"
     "$RECOVER" >/dev/null 2>&1 || true
     sleep 2
-    head_active "$SECONDARY" \
+    xrandr --query 2>/dev/null | awk -v w="$SECONDARY" '
+        $1 == w { inb = 1; next }
+        inb && /^[^ \t]/ { inb = 0 }
+        inb && /\*/ { found = 1 }
+        END { exit !found }' \
         && printf '%s %s recovered\n' "$(date +%H:%M:%S)" "$SECONDARY" \
         || printf '%s %s still dark - run display-recover by hand\n' "$(date +%H:%M:%S)" "$SECONDARY"
 }
@@ -106,21 +119,71 @@ fi
 last_file="${XDG_RUNTIME_DIR:-/tmp}/night-light.last"
 last=$(cat "$last_file" 2>/dev/null || echo "")
 
+# How often the X-side probes (brightness read, head check) run when the
+# temperature is NOT changing: every Nth loop (5 at INTERVAL=60 = 5 minutes).
+# Each xrandr call blocks Xorg for ~100 ms on this NVIDIA driver; probing every
+# minute was a visible ~300 ms hitch on every tick (measured 2026-12-14:
+# night-light's wake time == Xorg 320 ms burst, every 60 s).
+# A full-screen window (a game) means: do NOTHING that talks to X this loop.
+# One xrandr call is a ~110 ms X-server stall (measured 2026-12-14) - ruinous
+# in a rhythm game. A pending tint change is picked up on the first loop after
+# the game stops covering the screen; the loop itself keeps running (redshift
+# -p is X-free and ~2 ms).
+fullscreen_active() {
+    command -v i3-msg >/dev/null 2>&1 || return 1
+    i3-msg -t get_tree 2>/dev/null | python3 -c '
+import json, sys
+try:
+    t = json.load(sys.stdin)
+except Exception:
+    sys.exit(1)
+def walk(n):
+    if n.get("focused") and (n.get("fullscreen_mode") or 0) != 0:
+        return True
+    return any(walk(c) for c in (n.get("nodes") or []) + (n.get("floating_nodes") or []))
+sys.exit(0 if walk(t) else 1)' 2>/dev/null
+}
+
+# Idle time in ms through libXss (XScreenSaver extension; no RandR, no
+# expensive driver calls). Used to hold X-touching work off while the machine
+# is actually being used: a rhythm game produces input every few hundred ms,
+# while a quiet gap of NIGHT_ACTIVE_MS means it is safe to probe (the probe
+# stalls Xorg ~110 ms - fatal mid-run, invisible when idle).
+idle_ms() {
+    python3 - 2>/dev/null <<'PYEOF'
+import ctypes
+x11 = ctypes.CDLL("libX11.so.6")
+xss = ctypes.CDLL("libXss.so.1")
+x11.XOpenDisplay.restype = ctypes.c_void_p
+x11.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+x11.XDefaultRootWindow.restype = ctypes.c_ulong
+class I(ctypes.Structure):
+    _fields_ = [("window", ctypes.c_ulong), ("state", ctypes.c_int),
+                ("kind", ctypes.c_int), ("til_or_since", ctypes.c_ulong),
+                ("idle", ctypes.c_ulong), ("eventMask", ctypes.c_ulong)]
+xss.XScreenSaverQueryInfo.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.POINTER(I)]
+xss.XScreenSaverQueryInfo.restype = ctypes.c_int
+d = x11.XOpenDisplay(None)
+i = I()
+xss.XScreenSaverQueryInfo(d, x11.XDefaultRootWindow(d), ctypes.byref(i))
+print(i.idle)
+PYEOF
+}
+
+CHECK_EVERY=${NIGHT_CHECK_EVERY:-5}
+
 trap 'exit 0' INT TERM HUP
+n=0
 while :; do
     temp=$(current_temp)
     [ -n "$temp" ] || temp=$NIGHT
     temp=$(( (temp / QUANTUM) * QUANTUM ))
-    # Another tool (a metamode change, display-recover, an X restart) can wipe the
-    # ramp behind our back; the temp file alone cannot tell. If the target wants a
-    # tint but the hardware says neutral, re-apply (2026-12-09: tint vanished at
-    # 18:55 after metamode work and stayed off for hours).
-    cur_b=$(xrandr --verbose 2>/dev/null | awk '/Brightness:/ {print $2; exit}')
-    ramp_neutral=0
-    [ -n "$cur_b" ] && awk -v b="$cur_b" 'BEGIN { exit !(b > 0.99) }' && ramp_neutral=1
 
-    if [ "$temp" != "$last" ] ||
-       { [ "$ramp_neutral" -eq 1 ] && [ "$temp" -lt $((DAY - 200)) ]; }; then
+    if fullscreen_active; then
+        :  # game on screen - leave X alone until it is not
+    elif [ "$(idle_ms)" -lt "${NIGHT_ACTIVE_MS:-60000}" ] 2>/dev/null; then
+        :  # someone just used the mouse/keyboard - no X work this loop
+    elif [ "$temp" != "$last" ]; then
         apply_once "$temp"
         printf '%s\n' "$temp" > "$last_file" 2>/dev/null || true
         last=$temp
@@ -129,9 +192,28 @@ while :; do
         # immediately rather than waiting for the next minute.
         sleep 2
         check_secondary
+    elif [ $((n % CHECK_EVERY)) -eq 0 ]; then
+        # Another tool (a metamode change, display-recover, an X restart) can wipe
+        # the ramp behind our back; the temp file alone cannot tell. This probe is
+        # what costs X time, so it only runs on this slower cadence (and after a
+        # temperature change, above). 2026-12-09: tint vanished at 18:55 after
+        # metamode work and stayed off for hours.
+        vq=$(xrandr --verbose 2>/dev/null)
+        cur_b=$(printf '%s\n' "$vq" | awk '/Brightness:/ {print $2; exit}')
+        if [ -n "$cur_b" ] && awk -v b="$cur_b" 'BEGIN { exit !(b > 0.99) }' &&
+           [ "$temp" -lt $((DAY - 200)) ]; then
+            apply_once "$temp"
+            printf '%s\n' "$temp" > "$last_file" 2>/dev/null || true
+            last=$temp
+            echo "$(date +%H:%M:%S) applied ${temp}K"
+            sleep 2
+        fi
+        # Catches anything that re-inits the head outside a tint step (DPMS, restarts).
+        # Pass the output we already have: xrandr is the expensive part.
+        check_secondary "$vq"
     fi
-    # Catches anything that re-inits the head outside a tint step (DPMS, restarts).
-    check_secondary
+
+    n=$((n + 1))
     # Close the lock fd for the child: flock survives a parent that has died, so an
     # inherited fd on "sleep" would keep a dead instance "running" (hit 2026-12-08).
     sleep "$INTERVAL" 9>&- &
