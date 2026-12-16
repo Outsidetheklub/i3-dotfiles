@@ -190,6 +190,7 @@ while :; do
         check_secondary
     elif fullscreen_active; then
         :  # game on screen - leave X alone until it is not
+        [ "$temp" != "$last" ] && echo "$(date +%H:%M:%S) tint $temp deferred: fullscreen"
     elif [ "$(idle_ms)" -lt "${NIGHT_ACTIVE_MS:-60000}" ] 2>/dev/null; then
         :  # someone just used the mouse/keyboard - no X work this loop
         # NOTE: a real tint step is NOT gated on idle, only on fullscreen: on
