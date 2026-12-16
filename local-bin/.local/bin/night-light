@@ -179,11 +179,7 @@ while :; do
     [ -n "$temp" ] || temp=$NIGHT
     temp=$(( (temp / QUANTUM) * QUANTUM ))
 
-    if fullscreen_active; then
-        :  # game on screen - leave X alone until it is not
-    elif [ "$(idle_ms)" -lt "${NIGHT_ACTIVE_MS:-60000}" ] 2>/dev/null; then
-        :  # someone just used the mouse/keyboard - no X work this loop
-    elif [ "$temp" != "$last" ]; then
+    if [ "$temp" != "$last" ] && ! fullscreen_active; then
         apply_once "$temp"
         printf '%s\n' "$temp" > "$last_file" 2>/dev/null || true
         last=$temp
@@ -192,6 +188,13 @@ while :; do
         # immediately rather than waiting for the next minute.
         sleep 2
         check_secondary
+    elif fullscreen_active; then
+        :  # game on screen - leave X alone until it is not
+    elif [ "$(idle_ms)" -lt "${NIGHT_ACTIVE_MS:-60000}" ] 2>/dev/null; then
+        :  # someone just used the mouse/keyboard - no X work this loop
+        # NOTE: a real tint step is NOT gated on idle, only on fullscreen: on
+        # 2026-12-16 the tint never appeared during a day of constant use - every
+        # loop hit the idle branch before the temperature check had a chance.
     elif [ $((n % CHECK_EVERY)) -eq 0 ]; then
         # Another tool (a metamode change, display-recover, an X restart) can wipe
         # the ramp behind our back; the temp file alone cannot tell. This probe is
