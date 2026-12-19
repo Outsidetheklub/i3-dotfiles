@@ -138,7 +138,10 @@ try:
 except Exception:
     sys.exit(1)
 def walk(n):
-    if n.get("focused") and (n.get("fullscreen_mode") or 0) != 0:
+    # only real windows: i3 marks focused=true on the whole ancestor chain and
+    # workspaces carry fullscreen_mode=1 by default, so the workspace itself
+    # matched the old test - the tint was deferred on every loop (2026-12-17).
+    if n.get("window") is not None and n.get("focused") and (n.get("fullscreen_mode") or 0) != 0:
         return True
     return any(walk(c) for c in (n.get("nodes") or []) + (n.get("floating_nodes") or []))
 sys.exit(0 if walk(t) else 1)' 2>/dev/null
