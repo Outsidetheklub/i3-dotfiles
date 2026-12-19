@@ -1,8 +1,7 @@
-/* Font: Noto Sans 12 (2026-10-23) — the default UI face, at the size rofi
-   used before the Terminus pass. */
+/* Font: JetBrainsMono Nerd Font 12 (2026-12-19, replaced Noto Sans 12). */
 
 configuration {
-    font: "Noto Sans 12";
+    font: "JetBrainsMono Nerd Font 12";
     modi: "drun,run";
     show-icons: false;
     drun-display-format: "{name}";
